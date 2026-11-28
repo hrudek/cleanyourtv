@@ -22,7 +22,8 @@ class FireTvConfigTest(unittest.TestCase):
         self.assertEqual(list(self.values['top_bar_apps']), [])
 
     def test_new_options_do_not_silently_change_existing_behavior(self):
-        for name in ('power_on_home', 'date_below_clock', 'library_ok_opens'):
+        for name in ('power_on_home', 'date_below_clock', 'library_ok_opens', 'open_on_start_on_wake',
+                     'volume_pauses_filter', 'back_opens_clock', 'home_ignore_channel_keys', 'settings_key_clear_task'):
             self.assertEqual(self.values[name].text, 'false', name)
         for name in ('dock_band', 'show_library_pill'):
             self.assertEqual(self.values[name].text, 'true', name)
@@ -40,6 +41,23 @@ class FireTvConfigTest(unittest.TestCase):
         name = '{http://schemas.android.com/apk/res/android}name'
         self.assertNotIn('android.permission.INTERNET',
                          [item.attrib.get(name) for item in manifest.findall('uses-permission')])
+
+    def test_key_handling_inputs_match_3_1(self):
+        self.assertEqual(self.values['key_filter'].text, 'true')
+        for name in ('app_keys', 'settings_key_scancodes', 'settings_key_keycodes'):
+            self.assertEqual(list(self.values[name]), [], name)
+        for name in ('home_long_press_home', 'consume_volume_keys', 'gamepad_passthrough', 'volume_pauses_filter'):
+            self.assertEqual(self.values[name].text, 'false', name)
+
+
+class FireHomeRedirectWiringTest(unittest.TestCase):
+    def test_fire_redirect_skips_upstream_rechecks(self):
+        source = (ROOT / 'launcher/app/src/main/java/com/gathin/tvhome/HomeKeyService.java').read_text()
+        body = source[source.index('private void redirectFromStockHome()'):]
+        body = body[:body.index('\n    }\n')]
+        fire = body.index('if (fireHome != null)')
+        self.assertLess(fire, body.index('rechecksLeft = REDIRECT_RECHECKS'))
+        self.assertIn('openHome();\n            return;', body[fire:])
 
 
 if __name__ == '__main__':
