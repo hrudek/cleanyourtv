@@ -42,6 +42,23 @@ class FireTvConfigTest(unittest.TestCase):
         self.assertNotIn('android.permission.INTERNET',
                          [item.attrib.get(name) for item in manifest.findall('uses-permission')])
 
+    def test_key_handling_inputs_match_3_1(self):
+        self.assertEqual(self.values['key_filter'].text, 'true')
+        for name in ('app_keys', 'settings_key_scancodes', 'settings_key_keycodes'):
+            self.assertEqual(list(self.values[name]), [], name)
+        for name in ('home_long_press_home', 'consume_volume_keys', 'gamepad_passthrough', 'volume_pauses_filter'):
+            self.assertEqual(self.values[name].text, 'false', name)
+
+
+class FireHomeRedirectWiringTest(unittest.TestCase):
+    def test_fire_redirect_skips_upstream_rechecks(self):
+        source = (ROOT / 'launcher/app/src/main/java/com/gathin/tvhome/HomeKeyService.java').read_text()
+        body = source[source.index('private void redirectFromStockHome()'):]
+        body = body[:body.index('\n    }\n')]
+        fire = body.index('if (fireHome != null)')
+        self.assertLess(fire, body.index('rechecksLeft = REDIRECT_RECHECKS'))
+        self.assertIn('openHome();\n            return;', body[fire:])
+
 
 if __name__ == '__main__':
     unittest.main()
