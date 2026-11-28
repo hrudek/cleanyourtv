@@ -22,7 +22,8 @@ class FireTvConfigTest(unittest.TestCase):
         self.assertEqual(list(self.values['top_bar_apps']), [])
 
     def test_new_options_do_not_silently_change_existing_behavior(self):
-        for name in ('power_on_home', 'date_below_clock', 'library_ok_opens'):
+        for name in ('power_on_home', 'date_below_clock', 'library_ok_opens', 'open_on_start_on_wake',
+                     'volume_pauses_filter', 'back_opens_clock', 'home_ignore_channel_keys', 'settings_key_clear_task'):
             self.assertEqual(self.values[name].text, 'false', name)
         for name in ('dock_band', 'show_library_pill'):
             self.assertEqual(self.values[name].text, 'true', name)
