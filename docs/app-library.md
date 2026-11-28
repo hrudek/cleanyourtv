@@ -24,7 +24,7 @@ default, and with `app_library_selection` also on, selection mode wins.
 ## Standard behavior
 
 Set `"app_library": true` in a theme’s `config.json`, or enable the `app_library`
-bool in `config.xml`. It is off by default. A small glass pill appears after the
+bool in `config.xml`. It is on by default in this Fire TV branch (off upstream). A small glass pill appears after the
 last row of Home apps.
 
 The horizontal library lists installed apps with a TV or ordinary Android launch
