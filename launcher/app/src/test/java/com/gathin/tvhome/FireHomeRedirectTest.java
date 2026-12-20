@@ -48,9 +48,25 @@ public class FireHomeRedirectTest {
         assertFalse(FireHomeRedirect.redirectOnPowerChange(FRONT_OWN_HOME, true));
     }
 
-    @Test public void anotherAppOrNoWindowYetIsLeftAlone() {
+    @Test public void anotherAppLastInFrontIsLeftAlone() {
         assertFalse(FireHomeRedirect.redirectOnPowerChange(FRONT_OTHER, false));
-        assertFalse(FireHomeRedirect.redirectOnPowerChange(FRONT_UNKNOWN, false));
+    }
+
+    // After an install -r or a restart no window event has come yet; Fire OS's home is what is in front.
+    @Test public void noWindowSinceTheHelperStartedIsRedirected() {
+        assertTrue(FireHomeRedirect.redirectOnPowerChange(FRONT_UNKNOWN, false));
+        assertFalse(FireHomeRedirect.redirectOnPowerChange(FRONT_UNKNOWN, true));
+    }
+
+    @Test public void aConnectWithTheScreenOffChecksTwiceWithinHalfAMinute() {
+        long[] checks = FireHomeRedirect.checksAtConnect(false);
+        assertEquals(2, checks.length);
+        assertTrue(checks[0] < checks[1]);
+        assertEquals(30_000L, checks[1]);
+    }
+
+    @Test public void aConnectWithTheScreenOnChecksNothing() {
+        assertEquals(0, FireHomeRedirect.checksAtConnect(true).length);
     }
 
     @Test public void screenOffChecksStayBoundedToNinetySeconds() {

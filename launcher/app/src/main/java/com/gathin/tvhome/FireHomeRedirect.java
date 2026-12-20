@@ -157,10 +157,18 @@ final class FireHomeRedirect {
     /** Fire OS starts its home 1 to 40 s after screen-off, often without a window event. */
     static final long[] SCREEN_OFF_CHECKS_MS = {3_000L, 15_000L, 45_000L, 90_000L};
 
-    /** Screen off or on: back to Home when Amazon's home was the last window, or when Home was and is no longer in
-     *  front with no other window since, which at sleep is Fire OS starting its home without a window event. */
+    /** Screen off or on: back to Home unless Home is in front or another app's screen came last. Home last in front
+     *  and no longer there means Fire OS started its home at sleep without a window event. No window yet (the
+     *  helper just started) counts as Amazon's home: an install, a crash restart and a reboot are followed by it. */
     static boolean redirectOnPowerChange(int front, boolean homeInFront) {
-        return !homeInFront && (front == FRONT_STOCK_HOME || front == FRONT_OWN_HOME);
+        return !homeInFront && front != FRONT_OTHER;
+    }
+
+    /** Helper (re)connected with the screen off, as after an unattended install -r: Fire OS's home is in front. */
+    static final long[] ASLEEP_AT_CONNECT_CHECKS_MS = {5_000L, 30_000L};
+
+    static long[] checksAtConnect(boolean interactive) {
+        return interactive ? new long[0] : ASLEEP_AT_CONNECT_CHECKS_MS;
     }
 
     static void shown() {

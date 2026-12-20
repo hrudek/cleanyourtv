@@ -248,7 +248,13 @@ public class HomeKeyService extends AccessibilityService {
         if ("com.amazon.tv.launcher".equals(config.stockHomeRedirect) && fireHome == null) {
             fireHome = new FireHomeRedirect(this);
         }
-        if (fireHome != null) armFirePowerChecks();
+        if (fireHome != null) {
+            armFirePowerChecks();
+            PowerManager power = getSystemService(PowerManager.class);
+            for (long delay : FireHomeRedirect.checksAtConnect(power == null || power.isInteractive())) {
+                handler.postDelayed(fireCheck, delay);
+            }
+        }
         // power_on_home, off by default. Not with boot_to_live_tv, or with Live TV picked as the Open on start app:
         // those open Live TV on purpose at boot.
         String openOnStart = config.openOnStartChoice
