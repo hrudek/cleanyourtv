@@ -98,6 +98,9 @@ public class HomeKeyService extends AccessibilityService {
     private GamepadPassthrough gamepads;
     /** Local opt-in adapter, created only when redirecting Amazon's protected Home. */
     private FireHomeRedirect fireHome;
+    /** With fireHome: the last activity window (FireHomeRedirect.FRONT_*), and the screen-off/on receiver. */
+    private int fireFront = FireHomeRedirect.FRONT_UNKNOWN;
+    private BroadcastReceiver firePowerChecks;
     /** Screen-off receiver while guard_off_in_standby is set; null otherwise. */
     private BroadcastReceiver standbyExit;
     /** disableSelf is how this service leaves for standby, not the user turning it off. */
@@ -157,6 +160,8 @@ public class HomeKeyService extends AccessibilityService {
         RemoteKeys.frontPackage = "";
         RemoteKeys.release(this);
         stopWaitingForUnlock();
+        handler.removeCallbacks(fireCheck);
+        if (firePowerChecks != null) unregisterReceiver(firePowerChecks);
         if (fireHome != null) fireHome.destroy();
         if (screenOnReceiver != null) unregisterReceiver(screenOnReceiver);
         if (standbyExit != null) {
@@ -243,6 +248,7 @@ public class HomeKeyService extends AccessibilityService {
         if ("com.amazon.tv.launcher".equals(config.stockHomeRedirect) && fireHome == null) {
             fireHome = new FireHomeRedirect(this);
         }
+        if (fireHome != null) armFirePowerChecks();
         // power_on_home, off by default. Not with boot_to_live_tv, or with Live TV picked as the Open on start app:
         // those open Live TV on purpose at boot.
         String openOnStart = config.openOnStartChoice
@@ -383,8 +389,11 @@ public class HomeKeyService extends AccessibilityService {
         // stock_home_redirect: the firmware turned the stock launcher back on and its home screen came up.
         CharSequence pkg = event.getPackageName(), cls = event.getClassName();
         if (fireHome != null) {
-            if ("com.amazon.tv.launcher".contentEquals(pkg == null ? "" : pkg)
-                    && cls != null && stockHome.contains(cls.toString())) {
+            boolean stockHomeWindow = "com.amazon.tv.launcher".contentEquals(pkg == null ? "" : pkg)
+                    && cls != null && stockHome.contains(cls.toString());
+            fireFront = FireHomeRedirect.front(fireFront, stockHomeWindow, isOwnHome(pkg, cls),
+                    pkg != null && cls != null && isActivity(pkg, cls));
+            if (stockHomeWindow) {
                 if (!FireHomeRedirect.wasShownAfter(event.getEventTime())) openHome();
             } else if (pkg != null && !getPackageName().contentEquals(pkg)
                     && !"android".contentEquals(pkg) && !"com.android.systemui".contentEquals(pkg)) {
@@ -423,6 +432,36 @@ public class HomeKeyService extends AccessibilityService {
             // window event for its last pane about 100 ms after the stock home is already up.
             if (!stockHomePackage.equals(window) && isActivity(pkg, cls)) handler.removeCallbacks(stockHomeBack);
         }
+    }
+
+    /** Fire OS starts its home whenever the TV goes to sleep, often with the screen already off and no window event,
+     *  so the TV woke to Amazon's home until some later window event. A few looks after screen-off and one at
+     *  screen-on catch that. Nothing here turns the screen on: no wake lock, no key, only fireHome's usual request. */
+    private void armFirePowerChecks() {
+        if (firePowerChecks != null) return;
+        firePowerChecks = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                handler.removeCallbacks(fireCheck);
+                if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
+                    fireCheck();
+                    return;
+                }
+                for (long delay : FireHomeRedirect.SCREEN_OFF_CHECKS_MS) handler.postDelayed(fireCheck, delay);
+            }
+        };
+        IntentFilter screen = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        screen.addAction(Intent.ACTION_SCREEN_ON);
+        registerReceiver(firePowerChecks, screen);
+    }
+
+    private final Runnable fireCheck = this::fireCheck;
+
+    private void fireCheck() {
+        if (running != this || fireHome == null) return;
+        if (!FireHomeRedirect.redirectOnPowerChange(fireFront, MainActivity.inFront)) return;
+        android.util.Log.i("FireHomeRedirect", "screen change check, last front " + fireFront);
+        fireHome.request();
     }
 
     /** stock_home_redirect after STOCK_HOME_DELAY_MS, unless another app's screen came up meanwhile. */

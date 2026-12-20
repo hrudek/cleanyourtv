@@ -136,9 +136,34 @@ final class FireHomeRedirect {
         if (cover != null) cover.setVisibility(View.GONE);
     }
 
-    /** The launcher owns focus now; reveal its first frame rather than Amazon's. */
+    /** A stock home event from before Home's last focus, with Home still in front: this redirect already won. */
     static boolean wasShownAfter(long eventTime) {
-        return eventTime <= lastHomeFocus;
+        return staleStockHome(eventTime, lastHomeFocus, MainActivity.inFront);
+    }
+
+    /** Only while Home is still in front: Home focused after the event and then lost to Amazon's home is no reason
+     *  to stay put, and the focus time alone let a stock home that came up over it at sleep go unredirected. */
+    static boolean staleStockHome(long eventTime, long lastHomeFocus, boolean homeInFront) {
+        return homeInFront && eventTime <= lastHomeFocus;
+    }
+
+    /** The last activity window the helper saw: none yet, Amazon's home, this launcher's Home, or anything else. */
+    static final int FRONT_UNKNOWN = 0, FRONT_STOCK_HOME = 1, FRONT_OWN_HOME = 2, FRONT_OTHER = 3;
+
+    static int front(int previous, boolean stockHome, boolean ownHome, boolean activity) {
+        if (stockHome) return FRONT_STOCK_HOME;
+        if (ownHome) return FRONT_OWN_HOME;
+        return activity ? FRONT_OTHER : previous; // panels, toasts and overlays leave the screen under them in front
+    }
+
+    /** After the screen goes off: Fire OS starts its home 1 to 40 s later, often with no window event, as it never
+     *  draws with the screen off. Bounded: four looks, the last 90 s after screen-off. */
+    static final long[] SCREEN_OFF_CHECKS_MS = {3_000L, 15_000L, 45_000L, 90_000L};
+
+    /** Screen off or on: back to Home when Amazon's home was the last window, or when Home was and is no longer in
+     *  front with no other window since, which at sleep is Fire OS starting its home without a window event. */
+    static boolean redirectOnPowerChange(int front, boolean homeInFront) {
+        return !homeInFront && (front == FRONT_STOCK_HOME || front == FRONT_OWN_HOME);
     }
 
     static void shown() {

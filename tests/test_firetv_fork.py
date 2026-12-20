@@ -59,6 +59,14 @@ class FireHomeRedirectWiringTest(unittest.TestCase):
         self.assertLess(fire, body.index('rechecksLeft = REDIRECT_RECHECKS'))
         self.assertIn('openHome();\n            return;', body[fire:])
 
+    def test_sleep_wake_checks_never_wake_the_tv(self):
+        java = ROOT / 'launcher/app/src/main/java/com/gathin/tvhome'
+        for name in ('FireHomeRedirect.java', 'HomeKeyService.java'):
+            source = (java / name).read_text()
+            for forbidden in ('WakeLock', 'setTurnScreenOn', 'FLAG_TURN_SCREEN_ON', 'ACQUIRE_CAUSES_WAKEUP',
+                              'injectInputEvent', 'getRootInActiveWindow', 'RTC_WAKEUP', 'ELAPSED_REALTIME_WAKEUP'):
+                self.assertNotIn(forbidden, source, f'{name}: {forbidden}')
+
 
 if __name__ == '__main__':
     unittest.main()
