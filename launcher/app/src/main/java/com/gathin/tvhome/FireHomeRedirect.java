@@ -47,6 +47,13 @@ final class FireHomeRedirect {
         target = PendingIntent.getActivity(service, 7421, home,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE,
                 ActivityOptions.makeCustomAnimation(service, 0, 0).toBundle());
+        addCover();
+        active = this;
+    }
+
+    /** Adds the cover; false while the window token is not valid yet (right after a reinstall's reconnect). */
+    private boolean addCover() {
+        if (cover != null) return true;
         View view = new View(service);
         view.setBackgroundColor(Color.BLACK);
         view.setVisibility(View.GONE);
@@ -58,9 +65,14 @@ final class FireHomeRedirect {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.OPAQUE);
         params.windowAnimations = 0;
-        windows.addView(view, params);
+        try {
+            windows.addView(view, params);
+        } catch (RuntimeException refused) { // BadTokenException, or the window manager gone
+            android.util.Log.w("FireHomeRedirect", "cover unavailable, redirecting without it", refused);
+            return false;
+        }
         cover = view;
-        active = this;
+        return true;
     }
 
     void request() {
@@ -70,6 +82,10 @@ final class FireHomeRedirect {
         android.util.Log.i("FireHomeRedirect", "cover requested");
         handler.removeCallbacks(timeout);
         handler.postDelayed(timeout, 4000); // Fail open, allowing for this 1 GB stick under load.
+        if (!addCover()) {
+            launch();
+            return;
+        }
         if (cover.getVisibility() == View.VISIBLE) {
             launch();
             return;
@@ -141,7 +157,11 @@ final class FireHomeRedirect {
     void destroy() {
         hide();
         if (cover != null) {
-            windows.removeView(cover);
+            try {
+                windows.removeView(cover);
+            } catch (RuntimeException alreadyGone) {
+                // the service's window token went first
+            }
             cover = null;
         }
         if (active == this) active = null;
