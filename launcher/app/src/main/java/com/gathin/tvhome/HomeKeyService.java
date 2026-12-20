@@ -434,9 +434,7 @@ public class HomeKeyService extends AccessibilityService {
         }
     }
 
-    /** Fire OS starts its home whenever the TV goes to sleep, often with the screen already off and no window event,
-     *  so the TV woke to Amazon's home until some later window event. A few looks after screen-off and one at
-     *  screen-on catch that. Nothing here turns the screen on: no wake lock, no key, only fireHome's usual request. */
+    /** Fire OS starts its home whenever the TV goes to sleep, often with the screen off and no window event. */
     private void armFirePowerChecks() {
         if (firePowerChecks != null) return;
         firePowerChecks = new BroadcastReceiver() {

@@ -141,8 +141,6 @@ final class FireHomeRedirect {
         return staleStockHome(eventTime, lastHomeFocus, MainActivity.inFront);
     }
 
-    /** Only while Home is still in front: Home focused after the event and then lost to Amazon's home is no reason
-     *  to stay put, and the focus time alone let a stock home that came up over it at sleep go unredirected. */
     static boolean staleStockHome(long eventTime, long lastHomeFocus, boolean homeInFront) {
         return homeInFront && eventTime <= lastHomeFocus;
     }
@@ -153,11 +151,10 @@ final class FireHomeRedirect {
     static int front(int previous, boolean stockHome, boolean ownHome, boolean activity) {
         if (stockHome) return FRONT_STOCK_HOME;
         if (ownHome) return FRONT_OWN_HOME;
-        return activity ? FRONT_OTHER : previous; // panels, toasts and overlays leave the screen under them in front
+        return activity ? FRONT_OTHER : previous;
     }
 
-    /** After the screen goes off: Fire OS starts its home 1 to 40 s later, often with no window event, as it never
-     *  draws with the screen off. Bounded: four looks, the last 90 s after screen-off. */
+    /** Fire OS starts its home 1 to 40 s after screen-off, often without a window event. */
     static final long[] SCREEN_OFF_CHECKS_MS = {3_000L, 15_000L, 45_000L, 90_000L};
 
     /** Screen off or on: back to Home when Amazon's home was the last window, or when Home was and is no longer in
@@ -182,11 +179,7 @@ final class FireHomeRedirect {
     void destroy() {
         hide();
         if (cover != null) {
-            try {
-                windows.removeView(cover);
-            } catch (RuntimeException alreadyGone) {
-                // the service's window token went first
-            }
+            windows.removeView(cover);
             cover = null;
         }
         if (active == this) active = null;
