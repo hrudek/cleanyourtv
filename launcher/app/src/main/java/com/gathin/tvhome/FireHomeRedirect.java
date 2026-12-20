@@ -47,6 +47,13 @@ final class FireHomeRedirect {
         target = PendingIntent.getActivity(service, 7421, home,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE,
                 ActivityOptions.makeCustomAnimation(service, 0, 0).toBundle());
+        addCover();
+        active = this;
+    }
+
+    /** Adds the cover; false while the window token is not valid yet (right after a reinstall's reconnect). */
+    private boolean addCover() {
+        if (cover != null) return true;
         View view = new View(service);
         view.setBackgroundColor(Color.BLACK);
         view.setVisibility(View.GONE);
@@ -58,9 +65,14 @@ final class FireHomeRedirect {
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.OPAQUE);
         params.windowAnimations = 0;
-        windows.addView(view, params);
+        try {
+            windows.addView(view, params);
+        } catch (RuntimeException refused) { // BadTokenException, or the window manager gone
+            android.util.Log.w("FireHomeRedirect", "cover unavailable, redirecting without it", refused);
+            return false;
+        }
         cover = view;
-        active = this;
+        return true;
     }
 
     void request() {
@@ -70,6 +82,10 @@ final class FireHomeRedirect {
         android.util.Log.i("FireHomeRedirect", "cover requested");
         handler.removeCallbacks(timeout);
         handler.postDelayed(timeout, 4000); // Fail open, allowing for this 1 GB stick under load.
+        if (!addCover()) {
+            launch();
+            return;
+        }
         if (cover.getVisibility() == View.VISIBLE) {
             launch();
             return;
@@ -120,9 +136,31 @@ final class FireHomeRedirect {
         if (cover != null) cover.setVisibility(View.GONE);
     }
 
-    /** The launcher owns focus now; reveal its first frame rather than Amazon's. */
+    /** A stock home event from before Home's last focus, with Home still in front: this redirect already won. */
     static boolean wasShownAfter(long eventTime) {
-        return eventTime <= lastHomeFocus;
+        return staleStockHome(eventTime, lastHomeFocus, MainActivity.inFront);
+    }
+
+    static boolean staleStockHome(long eventTime, long lastHomeFocus, boolean homeInFront) {
+        return homeInFront && eventTime <= lastHomeFocus;
+    }
+
+    /** The last activity window the helper saw: none yet, Amazon's home, this launcher's Home, or anything else. */
+    static final int FRONT_UNKNOWN = 0, FRONT_STOCK_HOME = 1, FRONT_OWN_HOME = 2, FRONT_OTHER = 3;
+
+    static int front(int previous, boolean stockHome, boolean ownHome, boolean activity) {
+        if (stockHome) return FRONT_STOCK_HOME;
+        if (ownHome) return FRONT_OWN_HOME;
+        return activity ? FRONT_OTHER : previous;
+    }
+
+    /** Fire OS starts its home 1 to 40 s after screen-off, often without a window event. */
+    static final long[] SCREEN_OFF_CHECKS_MS = {3_000L, 15_000L, 45_000L, 90_000L};
+
+    /** Screen off or on: back to Home when Amazon's home was the last window, or when Home was and is no longer in
+     *  front with no other window since, which at sleep is Fire OS starting its home without a window event. */
+    static boolean redirectOnPowerChange(int front, boolean homeInFront) {
+        return !homeInFront && (front == FRONT_STOCK_HOME || front == FRONT_OWN_HOME);
     }
 
     static void shown() {
